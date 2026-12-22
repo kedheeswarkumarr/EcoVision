@@ -2,10 +2,7 @@
 from flask import Blueprint, request, jsonify, g, current_app
 from auth import require_user
 from firebase.firebase_config import list_activities, get_budget
-from services.sustainability import (
-    BASE_SUGGESTIONS,
-    build_sustainability_summary,
-)
+from services.sustainability import build_sustainability_summary
 from groq import Groq
 import json
 import os
@@ -35,10 +32,7 @@ def coach():
     )
 
     api_key = os.getenv("GROQ_API_KEY")
-    model = os.getenv(
-        "GROQ_MODEL",
-        "llama-3.3-70b-versatile"
-    )
+    model = "openai/gpt-oss-120b"
 
     if not api_key:
         return jsonify({
@@ -88,34 +82,13 @@ Return ONLY valid JSON in this format:
     "Suggestion 5"
   ],
   "seven_day_plan": [
-    {
-      "day": "Day 1",
-      "task": "Action for day 1"
-    },
-    {
-      "day": "Day 2",
-      "task": "Action for day 2"
-    },
-    {
-      "day": "Day 3",
-      "task": "Action for day 3"
-    },
-    {
-      "day": "Day 4",
-      "task": "Action for day 4"
-    },
-    {
-      "day": "Day 5",
-      "task": "Action for day 5"
-    },
-    {
-      "day": "Day 6",
-      "task": "Action for day 6"
-    },
-    {
-      "day": "Day 7",
-      "task": "Action for day 7"
-    }
+    {"day": "Day 1", "task": "Action for day 1"},
+    {"day": "Day 2", "task": "Action for day 2"},
+    {"day": "Day 3", "task": "Action for day 3"},
+    {"day": "Day 4", "task": "Action for day 4"},
+    {"day": "Day 5", "task": "Action for day 5"},
+    {"day": "Day 6", "task": "Action for day 6"},
+    {"day": "Day 7", "task": "Action for day 7"}
   ]
 }
 """
