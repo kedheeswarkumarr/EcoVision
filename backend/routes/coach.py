@@ -5,7 +5,6 @@ from firebase.firebase_config import list_activities, get_budget
 from services.sustainability import (
     BASE_SUGGESTIONS,
     build_sustainability_summary,
-    build_seven_day_plan,
 )
 from groq import Groq
 import json
@@ -20,7 +19,8 @@ def coach():
     body = request.get_json(silent=True) or {}
 
     question = str(
-        body.get("question") or "Create my personalized sustainability plan."
+        body.get("question") or
+        "Create my personalized sustainability plan."
     ).strip()
 
     if len(question) > 1000:
@@ -34,124 +34,163 @@ def coach():
         get_budget(g.user_id)
     )
 
-    answer = (
-        "Start with one repeatable action in your highest logged category. "
-        "Log activities consistently so your trends become more useful."
-    )
-    suggestions = list(BASE_SUGGESTIONS[:5])
-    source = "fallback"
-
     api_key = os.getenv("GROQ_API_KEY")
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.getenv(
+        "GROQ_MODEL",
+        "llama-3.3-70b-versatile"
+    )
 
-    if api_key:
-        try:
-            client = Groq(api_key=api_key)
+    if not api_key:
+        return jsonify({
+            "source": "error",
+            "error": "GROQ_API_KEY is missing from Render environment variables."
+        }), 503
 
-            result = client.chat.completions.create(
-                model=model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": """
+    try:
+        client = Groq(api_key=api_key)
+
+        result = client.chat.completions.create(
+            model=model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": """
 You are EcoTrack's intelligent personal sustainability coach.
 
-IMPORTANT RULES:
-- Answer the user's exact question.
-- Give a different, relevant answer for different questions.
-- Never repeat a generic answer when the user asks something specific.
-- Use the supplied activity data when relevant.
-- If activity data is empty, still answer using practical general knowledge.
-- Give clear, realistic and actionable advice.
-- Be friendly, supportive and non-judgmental.
-- Never invent measured environmental savings.
+Your primary job is to answer the user's exact question.
+
+RULES:
+1. Understand the actual question before answering.
+2. Give specific answers, not generic repeated responses.
+3. Different questions must receive different relevant answers.
+4. Use the user's activity summary to personalize advice.
+5. If activity data is empty, still provide useful general advice.
+6. Give practical examples suitable for everyday life in India.
+7. Never invent measurements or environmental savings.
+8. Be friendly, supportive and easy to understand.
+
+Create five practical suggestions related to the question.
+
+Create a seven-day action plan.
+Every day must have a different, practical task.
+The plan must be relevant to the user's question and activity data.
 
 Return ONLY valid JSON in this format:
+
 {
-  "answer": "A detailed answer to the user's question",
-  "weekly_insight": "A short personalized sustainability insight",
+  "answer": "Detailed answer to the exact question",
+  "weekly_insight": "Personalized sustainability insight",
   "suggestions": [
-    "Practical suggestion 1",
-    "Practical suggestion 2",
-    "Practical suggestion 3",
-    "Practical suggestion 4",
-    "Practical suggestion 5"
+    "Suggestion 1",
+    "Suggestion 2",
+    "Suggestion 3",
+    "Suggestion 4",
+    "Suggestion 5"
+  ],
+  "seven_day_plan": [
+    {
+      "day": "Day 1",
+      "task": "Action for day 1"
+    },
+    {
+      "day": "Day 2",
+      "task": "Action for day 2"
+    },
+    {
+      "day": "Day 3",
+      "task": "Action for day 3"
+    },
+    {
+      "day": "Day 4",
+      "task": "Action for day 4"
+    },
+    {
+      "day": "Day 5",
+      "task": "Action for day 5"
+    },
+    {
+      "day": "Day 6",
+      "task": "Action for day 6"
+    },
+    {
+      "day": "Day 7",
+      "task": "Action for day 7"
+    }
   ]
 }
 """
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps({
-                            "question": question,
-                            "user_activity_summary": summary
-                        }, ensure_ascii=False)
-                    }
-                ],
-                temperature=0.7,
-                max_tokens=1000,
-                response_format={"type": "json_object"}
-            )
-
-            content = result.choices[0].message.content
-            parsed = json.loads(content)
-
-            if not isinstance(parsed, dict):
-                raise ValueError("AI returned an invalid JSON object")
-
-            if not isinstance(parsed.get("answer"), str):
-                raise ValueError("AI response is missing its answer")
-
-            if not isinstance(parsed.get("suggestions"), list):
-                raise ValueError("AI response is missing suggestions")
-
-            answer = parsed["answer"].strip()
-
-            if not answer:
-                raise ValueError("AI returned an empty answer")
-
-            suggestions = [
-                str(item).strip()
-                for item in parsed["suggestions"][:5]
-                if str(item).strip()
-            ]
-
-            suggestions.extend(
-                BASE_SUGGESTIONS[:5 - len(suggestions)]
-            )
-
-            if parsed.get("weekly_insight"):
-                summary["weekly_insight"] = str(
-                    parsed["weekly_insight"]
-                ).strip()
-
-            source = "groq"
-
-            current_app.logger.info(
-                "EcoTrack AI Coach successfully generated an answer."
-            )
-
-        except Exception:
-            current_app.logger.exception(
-                "EcoTrack AI Coach Groq request failed."
-            )
-
-    else:
-        current_app.logger.error(
-            "GROQ_API_KEY is missing from the backend environment."
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps({
+                        "question": question,
+                        "activity_summary": summary
+                    }, ensure_ascii=False)
+                }
+            ],
+            temperature=0.7,
+            max_tokens=1600,
+            response_format={"type": "json_object"}
         )
 
-    return jsonify({
-        "answer": answer,
-        "source": source,
-        "suggestions": suggestions[:5],
-        "seven_day_plan": build_seven_day_plan(
-            summary["top_category"]
-        ),
-        "daily_target_kg": summary["daily_target_kg"],
-        "weekly_insight": summary["weekly_insight"],
-        "weekly_total_kg": summary["weekly_total_kg"],
-        "previous_week_total_kg": summary["previous_week_total_kg"],
-        "weekly_change_percent": summary["weekly_change_percent"],
-        "top_category": summary["top_category"],
-    })
+        content = result.choices[0].message.content
+
+        if not content:
+            raise ValueError("Groq returned an empty response.")
+
+        parsed = json.loads(content)
+
+        answer = parsed.get("answer")
+        suggestions = parsed.get("suggestions")
+        weekly_plan = parsed.get("seven_day_plan")
+
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("AI answer is missing.")
+
+        if not isinstance(suggestions, list) or len(suggestions) != 5:
+            raise ValueError("AI must return exactly five suggestions.")
+
+        if not isinstance(weekly_plan, list) or len(weekly_plan) != 7:
+            raise ValueError("AI must return seven daily tasks.")
+
+        for item in weekly_plan:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid seven-day plan format.")
+            if not item.get("day") or not item.get("task"):
+                raise ValueError("A daily plan task is incomplete.")
+
+        weekly_insight = parsed.get("weekly_insight")
+
+        current_app.logger.info(
+            "EcoTrack AI Coach successfully generated an answer."
+        )
+
+        return jsonify({
+            "answer": answer.strip(),
+            "source": "groq",
+            "suggestions": [
+                str(item).strip() for item in suggestions
+            ],
+            "seven_day_plan": weekly_plan,
+            "daily_target_kg": summary["daily_target_kg"],
+            "weekly_insight": (
+                weekly_insight.strip()
+                if isinstance(weekly_insight, str) and weekly_insight.strip()
+                else summary["weekly_insight"]
+            ),
+            "weekly_total_kg": summary["weekly_total_kg"],
+            "previous_week_total_kg": summary["previous_week_total_kg"],
+            "weekly_change_percent": summary["weekly_change_percent"],
+            "top_category": summary["top_category"]
+        })
+
+    except Exception as exc:
+        current_app.logger.exception(
+            "EcoTrack AI Coach Groq request failed."
+        )
+
+        return jsonify({
+            "source": "error",
+            "error": str(exc),
+            "answer": "The AI Coach could not generate a response. Please try again."
+        }), 503
