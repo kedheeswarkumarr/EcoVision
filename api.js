@@ -26,3 +26,7 @@ export async function downloadReport() {
 }
 
 export const askCoach = question => request('/coach', { method: 'POST', body: JSON.stringify({ question }) });
+
+export const getTasks = () => request('/tasks');
+export const createTask = title => request('/tasks', { method: 'POST', body: JSON.stringify({ title }) });
+export const updateTask = (id, completed) => request(`/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ completed }) });

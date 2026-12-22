@@ -8,11 +8,12 @@ from routes.budget import budget_bp
 from routes.recommendations import recommendations_bp
 from routes.reports import reports_bp
 from routes.coach import coach_bp
+from routes.tasks import tasks_bp
 
 app=Flask(__name__)
 app.config.from_object(Config)
 CORS(app, resources={r"/api/*":{"origins":Config.FRONTEND_ORIGIN}}, supports_credentials=False)
-for bp in [auth_bp,activities_bp,dashboard_bp,budget_bp,recommendations_bp,reports_bp,coach_bp]:
+for bp in [auth_bp,activities_bp,dashboard_bp,budget_bp,recommendations_bp,reports_bp,coach_bp,tasks_bp]:
     app.register_blueprint(bp,url_prefix="/api")
 
 @app.get("/api/health")

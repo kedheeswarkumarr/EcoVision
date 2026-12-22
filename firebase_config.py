@@ -70,3 +70,29 @@ def set_budget(user_id,value):
     else:
         from storage.sqlite_store import set_budget as local_set
         local_set(user_id,value)
+
+
+def list_tasks(user_id):
+    db=_get_db()
+    if db:
+        docs=db.collection("users").document(user_id).collection("tasks").stream()
+        return [{**d.to_dict(),"id":d.id} for d in docs]
+    from storage.task_store import list_tasks as local_list
+    return local_list(user_id)
+
+def add_task(user_id,title):
+    db=_get_db()
+    if db:
+        ref=db.collection("users").document(user_id).collection("tasks").document()
+        item={"title":title,"completed":False};ref.set(item);return {**item,"id":ref.id}
+    from storage.task_store import add_task as local_add
+    return local_add(user_id,title)
+
+def set_task_completed(user_id,task_id,completed):
+    db=_get_db()
+    if db:
+        ref=db.collection("users").document(user_id).collection("tasks").document(task_id)
+        if not ref.get().exists:return None
+        ref.update({"completed":completed});return {**ref.get().to_dict(),"id":task_id}
+    from storage.task_store import set_task_completed as local_set
+    return local_set(user_id,task_id,completed)

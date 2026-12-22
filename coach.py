@@ -1,32 +1,55 @@
 from flask import Blueprint, request, jsonify, g
 from auth import require_user
-from firebase.firebase_config import list_activities
+from firebase.firebase_config import list_activities, get_budget
+from services.sustainability import BASE_SUGGESTIONS, build_sustainability_summary, build_seven_day_plan
+import json, os
+
 coach_bp = Blueprint("coach", __name__)
 
 @coach_bp.post("/coach")
 @require_user
 def coach():
     body = request.get_json(silent=True) or {}
-    question = str(body.get("question", "")).strip()
-    if not question or len(question) > 1000:
-        return jsonify({"error": "Enter a question of up to 1000 characters."}), 400
-    totals = {}
-    for row in list_activities(g.user_id):
-        category = row.get("category", "other")
-        totals[category] = round(totals.get(category, 0) + float(row.get("emissions_kg", 0)), 2)
-    import os
+    question = str(body.get("question") or "Create my personalized sustainability plan.").strip()
+    if len(question) > 1000:
+        return jsonify({"error": "Question must be 1000 characters or fewer."}), 400
+    rows = list_activities(g.user_id)
+    summary = build_sustainability_summary(rows, get_budget(g.user_id))
+    suggestions = list(BASE_SUGGESTIONS)
+    answer = "Start with one repeatable action in your highest logged category. Log activities consistently so your trends become more useful."
+    source = "fallback"
     if os.getenv("GROQ_API_KEY"):
         try:
             from groq import Groq
-            client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-            result = client.chat.completions.create(
+            result = Groq(api_key=os.getenv("GROQ_API_KEY")).chat.completions.create(
                 model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
                 messages=[
-                    {"role":"system","content":"You are EcoTrack's friendly sustainability coach. Give concise, practical, non-judgmental guidance. Do not invent user data, exact savings, or claim estimates are verified."},
-                    {"role":"user","content":f"Estimated logged category totals (kg CO2e): {totals}. Question: {question}"}
-                ], temperature=0.4, max_tokens=350
+                    {"role": "system", "content": "You are EcoTrack's supportive sustainability coach. Use only supplied estimated activity data. Return valid JSON with keys answer (string), weekly_insight (string), suggestions (array of exactly 5 short practical strings). Do not invent savings or claim measurements are verified. Be non-judgmental."},
+                    {"role": "user", "content": json.dumps({"question": question, "summary": summary}, ensure_ascii=False)},
+                ], temperature=0.3, max_tokens=600,
             )
-            return jsonify({"answer": result.choices[0].message.content.strip(), "source":"groq"})
+            content = result.choices[0].message.content.strip()
+            parsed = json.loads(content)
+            if isinstance(parsed.get("answer"), str) and isinstance(parsed.get("suggestions"), list):
+                answer = parsed["answer"]
+                if isinstance(parsed.get("weekly_insight"), str) and parsed["weekly_insight"].strip():
+                    summary["weekly_insight"] = parsed["weekly_insight"].strip()
+                suggestions = [str(x) for x in parsed["suggestions"][:5]]
+                if len(suggestions) < 5:
+                    suggestions.extend(BASE_SUGGESTIONS[:5-len(suggestions)])
+                source = "groq"
         except Exception:
+            # Keep the endpoint useful if AI is unavailable or returns malformed data.
             pass
-    return jsonify({"answer":"I can help you make a practical plan. Review your highest-emission category, choose one small change you can repeat this week, and log the result. Your current logged category totals are " + (str(totals) if totals else "empty") + ". Add a few activities for more tailored guidance.", "source":"fallback"})
+    return jsonify({
+        "answer": answer,
+        "source": source,
+        "suggestions": suggestions[:5],
+        "seven_day_plan": build_seven_day_plan(summary["top_category"]),
+        "daily_target_kg": summary["daily_target_kg"],
+        "weekly_insight": summary["weekly_insight"],
+        "weekly_total_kg": summary["weekly_total_kg"],
+        "previous_week_total_kg": summary["previous_week_total_kg"],
+        "weekly_change_percent": summary["weekly_change_percent"],
+        "top_category": summary["top_category"],
+    })

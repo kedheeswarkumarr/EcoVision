@@ -3,6 +3,7 @@ from auth import require_user
 from firebase.firebase_config import list_activities,get_budget
 from datetime import date,timedelta
 from collections import defaultdict
+from services.sustainability import build_sustainability_summary
 
 dashboard_bp=Blueprint("dashboard",__name__)
 @dashboard_bp.get("/dashboard")
@@ -17,4 +18,5 @@ def dashboard():
         active.add(day)
     history=[{"day":(today-timedelta(days=i)).strftime("%a"),"kg":round(daily[(today-timedelta(days=i)).isoformat()],2)} for i in range(6,-1,-1)]
     budget=float(get_budget(g.user_id))
-    return jsonify({"today_kg":round(today_total,2),"month_kg":round(month_total,2),"activity_count":len(rows),"active_days":len(active),"monthly_budget_kg":budget,"by_category":{k:round(v,2) for k,v in categories.items()},"history":history})
+    insights=build_sustainability_summary(rows,budget)
+    return jsonify({"today_kg":round(today_total,2),"month_kg":round(month_total,2),"activity_count":len(rows),"active_days":len(active),"monthly_budget_kg":budget,"by_category":{k:round(v,2) for k,v in categories.items()},"history":history,**insights})
