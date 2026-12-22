@@ -1,0 +1,5 @@
+backend/.env
+backend/ecotrack.db
+__pycache__/
+*.py[cod]
+node_modules/
