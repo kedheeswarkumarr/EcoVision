@@ -1,0 +1,1 @@
+export default function Metric({icon:Icon,label,value,caption}){return <article className="metric"><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={18}/></span></div><strong>{value}</strong><small>{caption}</small></article>}

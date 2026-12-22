@@ -3,3 +3,7 @@ backend/ecotrack.db
 __pycache__/
 *.py[cod]
 node_modules/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+frontend/dist/
